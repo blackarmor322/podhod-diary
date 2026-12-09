@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#121418">
+  <meta name="theme-color" content="#f6f4ee">
   <meta name="description" content="Личный дневник силовых тренировок">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=bb1ada092073690c">
-  <script type="module" src="./app.js?v=bb1ada092073690c"></script>
+  <link rel="stylesheet" href="./style.css?v=641c781147dcb8ac">
+  <script type="module" src="./app.js?v=641c781147dcb8ac"></script>
   <title>Подход — дневник тренировок</title>
 </head>
 <body>
@@ -21,14 +21,14 @@
     </header>
     <main>
       <section id="record-page" aria-labelledby="record-title">
-        <div class="record-cover">
-          <span class="weight-plate" aria-hidden="true"></span>
+        <div class="page-heading">
           <h1 id="record-title">Запись</h1>
-          <button id="open-templates" class="template-launch" type="button"><span>Шаблоны тренировок</span><span aria-hidden="true">↗</span></button>
+          <button id="open-templates" class="template-launch" type="button" aria-label="Шаблоны тренировок" aria-haspopup="dialog">Шаблоны <span aria-hidden="true">↗</span></button>
         </div>
         <div class="visit-bar">
           <button type="button" id="visit-history-link" class="visit-overview">
-            <span>На этой неделе</span><strong id="visit-count" aria-live="polite">0 посещений</strong>
+            <span class="visit-copy"><span>На этой неделе</span><strong id="visit-count" aria-live="polite">0 посещений</strong></span>
+            <span id="week-strip" class="week-strip" aria-hidden="true"></span>
           </button>
           <button type="button" id="check-in" class="visit-button" disabled>Я в зале</button>
         </div>
@@ -48,20 +48,22 @@
           </section>
         </div>
         <form id="record-form" novalidate>
-          <div class="surface exercise-card workout-picker">
-            <div class="picker-row"><label class="row"><span>Группа</span><select id="group" required aria-label="Группа мышц"></select></label><button type="button" class="picker-action" id="manage-group" aria-label="Управление группами">•••</button></div>
-            <div class="picker-row exercise-choice"><label class="row"><span>Упражнение</span><select id="exercise" required aria-label="Упражнение"></select></label><button type="button" class="picker-action" id="manage-exercise" aria-label="Управление упражнениями">•••</button></div>
-            <label id="name-row" class="row" hidden><span>Название</span><input id="exercise-name" maxlength="70" placeholder="Введи название" autocomplete="off"></label>
-            <button type="button" id="exercise-note" class="exercise-note" aria-haspopup="dialog" hidden>
-              <span>Заметка</span><span id="exercise-note-text"></span>
-            </button>
-          </div>
-          <button type="button" id="empty-group-add" class="secondary" hidden>Добавить упражнение</button>
-          <p id="reference" class="reference" hidden></p>
-          <div class="fields">
-            <label class="metric"><span>Вес, кг</span><input id="weight" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="—"></label>
-            <label class="metric"><span>Подходы</span><input id="sets" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" required></label>
-            <label class="metric"><span>Повторов всего</span><input id="reps" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="—" required></label>
+          <div class="workout-sheet">
+            <div class="exercise-card workout-picker">
+              <div class="picker-row group-choice"><label class="row"><span>Группа</span><select id="group" required aria-label="Группа мышц"></select></label><button type="button" class="picker-action" id="manage-group" aria-label="Управление группами">•••</button></div>
+              <div class="picker-row exercise-choice"><label class="row"><span>Упражнение</span><select id="exercise" required aria-label="Упражнение"></select></label><button type="button" class="picker-action" id="manage-exercise" aria-label="Управление упражнениями">•••</button></div>
+              <label id="name-row" class="row" hidden><span>Название</span><input id="exercise-name" maxlength="70" placeholder="Введи название" autocomplete="off"></label>
+              <button type="button" id="exercise-note" class="exercise-note" aria-haspopup="dialog" hidden>
+                <span>Заметка</span><span id="exercise-note-text"></span>
+              </button>
+            </div>
+            <button type="button" id="empty-group-add" class="secondary" hidden>Добавить упражнение</button>
+            <div class="fields">
+              <label class="metric"><span>Вес, кг</span><input id="weight" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="—"></label>
+              <label class="metric"><span>Подходы</span><input id="sets" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" required></label>
+              <label class="metric"><span>Повторов всего</span><input id="reps" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="—" required></label>
+            </div>
+            <p id="reference" class="reference" hidden></p>
           </div>
           <label class="row surface date-row"><span>Дата</span><input id="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
           <p id="form-error" class="error" role="alert" hidden></p>

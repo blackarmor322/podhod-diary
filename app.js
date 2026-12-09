@@ -21,6 +21,7 @@ const formError = byId('form-error');
 const notice = byId('notice');
 const save = byId('save');
 const chart = byId('chart');
+const chartInk = '#b34328';
 const miniChart = byId('record-mini-chart');
 const pointSelect = byId('chart-point');
 const formatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
@@ -149,11 +150,22 @@ function renderVisitBar() {
   const monday = weekStart(day);
   const count = visits.filter(visit => visit >= monday && visit <= day).length;
   const label = visitCountLabel(count);
+  const date = new Date(monday + 'T12:00:00');
+  const week = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(weekday => {
+    const key = localDay(date);
+    const mark = document.createElement('span');
+    mark.textContent = weekday;
+    mark.dataset.visited = String(visits.includes(key));
+    mark.dataset.today = String(key === day);
+    date.setDate(date.getDate() + 1);
+    return mark;
+  });
+  byId('week-strip').replaceChildren(...week);
   byId('visit-count').textContent = label;
   byId('visit-history-link').setAttribute('aria-label', 'На этой неделе ' + label + '. Открыть историю посещений');
   const checked = visits.includes(day);
   const button = byId('check-in');
-  button.textContent = checked ? 'Сегодня отмечено ✓' : 'Я в зале';
+  button.textContent = checked ? 'Отмечено ✓' : 'Я в зале';
   button.disabled = !storageReady || checked;
   button.dataset.checked = String(checked);
 }
@@ -1078,8 +1090,8 @@ function drawMiniChart(points) {
     for (const point of coordinates.slice(1)) ctx.lineTo(point.x, point.y);
   };
   const fade = ctx.createLinearGradient(0, 0, 0, height);
-  fade.addColorStop(0, '#d1fa703d');
-  fade.addColorStop(1, '#d1fa7000');
+  fade.addColorStop(0, chartInk + '1f');
+  fade.addColorStop(1, chartInk + '00');
   ctx.fillStyle = fade;
   ctx.beginPath();
   line();
@@ -1087,13 +1099,13 @@ function drawMiniChart(points) {
   ctx.lineTo(start.x, height);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#d1fa70';
+  ctx.strokeStyle = chartInk;
   ctx.lineWidth = 2.5;
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.beginPath();
   line();
   ctx.stroke();
-  ctx.fillStyle = '#d1fa70';
+  ctx.fillStyle = chartInk;
   ctx.beginPath();
   ctx.arc(end.x, end.y, 4, 0, Math.PI * 2);
   ctx.fill();
@@ -1165,23 +1177,24 @@ function drawChart() {
   for (let index = 0; index < 5; index++) {
     const ratio = index / 4;
     const y = bottom - ratio * (bottom - top);
-    ctx.strokeStyle = '#343942';
+    ctx.strokeStyle = '#d3d4ca';
     ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
-    ctx.fillStyle = '#abb4bf';
+    ctx.fillStyle = '#62675f';
     ctx.fillText(formatter.format(Math.round((low + ratio * (high - low)) * 10) / 10), 0, y);
   }
   const firstDate = shortDate.format(new Date(chartPoints[0].entry.date + 'T12:00:00'));
   const endDate = shortDate.format(new Date(chartPoints.at(-1).entry.date + 'T12:00:00'));
   ctx.fillText(firstDate, elapsed ? left : (left + right - ctx.measureText(firstDate).width) / 2, height - 11);
   if (elapsed) ctx.fillText(endDate, right - ctx.measureText(endDate).width, height - 11);
-  ctx.strokeStyle = '#d1fa70';
+  ctx.strokeStyle = chartInk;
   ctx.lineWidth = 2;
   ctx.beginPath();
   pointPositions.forEach(({ x, y }, index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
   ctx.stroke();
   pointPositions.forEach(({ x, y }, index) => {
-    ctx.fillStyle = '#d1fa70';
-    ctx.beginPath(); ctx.arc(x, y, index === Number(pointSelect.value) ? 6 : 3, 0, Math.PI * 2); ctx.fill();
+    const selected = index === Number(pointSelect.value);
+    ctx.fillStyle = selected ? chartInk : '#fffefa';
+    ctx.beginPath(); ctx.arc(x, y, selected ? 5 : 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   });
 }
 
