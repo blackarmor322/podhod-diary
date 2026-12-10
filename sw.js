@@ -1,4 +1,4 @@
-const version = '641c781147dcb8ac';
+const version = '3ca592d8257c0a02';
 const cacheName = 'podhod-shell-' + version;
 const root = new URL('./', self.registration.scope);
 const files = ['', 'style.css?v=' + version, 'app.js?v=' + version, 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];

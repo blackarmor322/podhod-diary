@@ -118,6 +118,14 @@ h1 { margin: 0 0 18px; font: 400 clamp(44px, 12vw, 65px)/1.04 var(--display); le
 .save-dock { margin-top: 3px; }
 .save-dock .primary { display: flex; align-items: center; justify-content: space-between; min-height: 53px; padding-inline: 18px; font-size: 17px; }
 .save-dock .primary::after { content: ""; width: 17px; height: 14px; background: currentColor; clip-path: polygon(0 44%, 77% 44%, 48% 10%, 57% 0, 100% 50%, 57% 100%, 48% 90%, 77% 56%, 0 56%); }
+.rest-timer { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; margin-top: 13px; padding: 5px 0; border-block: 1px solid var(--line); font-size: 15px; }
+#rest-status { font-weight: 620; }
+#rest-duration, #rest-toggle { min-height: 44px; margin: 0; padding: 0 10px; border-radius: 9px; color: var(--ink); }
+#rest-duration { border: 0; background: transparent; font-size: 16px; }
+#rest-toggle { min-width: 70px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 650; }
+#rest-toggle:active { background: var(--soft); }
+#rest-remaining { min-width: 57px; text-align: center; font-size: 21px; font-weight: 630; letter-spacing: -.025em; }
+.rest-timer[data-state="running"] #rest-remaining, .rest-timer[data-state="done"] #rest-status { color: var(--accent); }
 .tabbar { position: fixed; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: min(100%, 620px); padding: 4px var(--gutter) max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--paper); }
 .tab { display: grid; gap: 4px; justify-items: center; align-content: center; min-height: 52px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
 .tab[aria-current] { color: var(--accent); font-weight: 700; }

@@ -498,7 +498,7 @@ function setMode(page, mode) {
   const body = mode === 'body';
   if (page === 'record') {
     recordMode = mode;
-    byId('record-form').hidden = byId('notice').hidden = body;
+    byId('record-form').hidden = byId('notice').hidden = byId('rest-timer').hidden = body;
     byId('body-form').hidden = !body;
     byId('workout-plans').hidden = byId('open-templates').hidden = body;
     clearAchievement();
@@ -519,6 +519,114 @@ for (const page of ['record', 'progress']) {
       if (page === 'progress') renderProgress();
     });
   }
+}
+
+function initRestTimer() {
+  const key = 'podhod.rest-timer.v1';
+  const durations = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+  const defaultDuration = 90;
+  const timer = byId('rest-timer');
+  const status = byId('rest-status');
+  const picker = byId('rest-duration');
+  const counter = byId('rest-remaining');
+  const toggle = byId('rest-toggle');
+  let seconds = defaultDuration;
+  let endsAt = 0;
+  let tick;
+  let audio;
+  let signalAt = 0;
+
+  function formatTime(totalSeconds) {
+    return Math.floor(totalSeconds / 60) + ':' + String(totalSeconds % 60).padStart(2, '0');
+  }
+
+  function playSignal() {
+    if (audio?.state !== 'running') return;
+    const start = audio.currentTime;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.frequency.value = 740;
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(0.15, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.onended = () => gain.disconnect();
+    tone.start(start);
+    tone.stop(start + 0.25);
+  }
+
+  function render() {
+    window.clearTimeout(tick);
+    const now = Date.now();
+    const remaining = endsAt - now;
+    const running = remaining > 0;
+    const finished = endsAt > 0 && !running && remaining > -15 * 60 * 1000;
+    const label = finished ? 'Отдых окончен' : 'Отдых';
+    if (status.textContent !== label) status.textContent = label;
+    timer.dataset.state = running ? 'running' : finished ? 'done' : 'idle';
+    counter.hidden = !running;
+    picker.hidden = running;
+    if (running) counter.textContent = formatTime(Math.ceil(remaining / 1000));
+    const action = running ? 'Стоп' : finished ? 'Ещё раз' : 'Старт';
+    if (toggle.textContent !== action) toggle.textContent = action;
+
+    if (signalAt && now >= signalAt) {
+      const current = now - signalAt < 2000;
+      signalAt = 0;
+      if (current && !document.hidden) playSignal();
+    }
+
+    if (running && !document.hidden)
+      tick = window.setTimeout(render, remaining % 1000 || 1000);
+  }
+
+  function restore() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+    seconds = durations.includes(saved?.seconds) ? saved.seconds : defaultDuration;
+    endsAt = Number.isSafeInteger(saved?.endsAt) && saved.endsAt > 0 &&
+      saved.endsAt <= Date.now() + seconds * 1000 ? saved.endsAt : 0;
+    if (signalAt !== endsAt) signalAt = 0;
+    picker.value = String(seconds);
+    render();
+  }
+
+  function saveTimer() {
+    try { localStorage.setItem(key, JSON.stringify({ seconds, endsAt })); } catch {}
+    render();
+  }
+
+  replaceOptions(picker, durations.map(value => [String(value), formatTime(value)]), String(defaultDuration));
+  picker.addEventListener('change', () => {
+    seconds = Number(picker.value);
+    endsAt = signalAt = 0;
+    saveTimer();
+  });
+  toggle.addEventListener('click', () => {
+    const now = Date.now();
+    if (endsAt > now) {
+      endsAt = signalAt = 0;
+    } else {
+      endsAt = signalAt = now + seconds * 1000;
+      const Audio = window.AudioContext ?? window.webkitAudioContext;
+      if (Audio) {
+        try {
+          audio ??= new Audio();
+          audio.resume().catch(() => {});
+        } catch {}
+      }
+    }
+    saveTimer();
+  });
+
+  window.addEventListener('pageshow', render);
+  window.addEventListener('focus', render);
+  document.addEventListener('visibilitychange', render);
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) restore();
+  });
+  restore();
 }
 
 const newestFirst = (a, b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt;
@@ -1399,6 +1507,7 @@ function refreshVisitDay() {
 window.addEventListener('pageshow', refreshVisitDay);
 window.addEventListener('focus', refreshVisitDay);
 refreshVisitDay();
+initRestTimer();
 fillSelectors();
 useEntry(null);
 fillBody();
