@@ -530,30 +530,70 @@ function initRestTimer() {
   const picker = byId('rest-duration');
   const counter = byId('rest-remaining');
   const toggle = byId('rest-toggle');
+  const soundError = byId('rest-sound-error');
+  const signalGraceMs = 15_000;
   let seconds = defaultDuration;
   let endsAt = 0;
   let tick;
   let audio;
   let signalAt = 0;
+  let screenLock;
+  let screenRequestPending = false;
 
   function formatTime(totalSeconds) {
     return Math.floor(totalSeconds / 60) + ':' + String(totalSeconds % 60).padStart(2, '0');
   }
 
-  function playSignal() {
-    if (audio?.state !== 'running') return;
+  async function prepareSound() {
+    const Audio = window.AudioContext ?? window.webkitAudioContext;
+    if (!Audio) return false;
+    try {
+      audio ??= new Audio();
+      if (audio.state !== 'running') await audio.resume();
+      return audio.state === 'running';
+    } catch { return false; }
+  }
+
+  async function playSignal(deadline = 0) {
+    const ready = await prepareSound();
+    if (document.hidden || (deadline && (endsAt !== deadline || Date.now() - deadline >= signalGraceMs))) return;
+    showError(ready ? '' : 'Не удалось воспроизвести сигнал.', soundError);
+    if (!ready) return;
+
     const start = audio.currentTime;
-    const tone = audio.createOscillator();
-    const gain = audio.createGain();
-    tone.frequency.value = 740;
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(0.15, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
-    tone.connect(gain);
-    gain.connect(audio.destination);
-    tone.onended = () => gain.disconnect();
-    tone.start(start);
-    tone.stop(start + 0.25);
+    const notes = [[740, 0, 0.26], [988, 0.32, 0.5]];
+    for (const [frequency, delay, duration] of notes) {
+      const attack = start + delay;
+      const end = attack + duration;
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.001, attack);
+      gain.gain.exponentialRampToValueAtTime(0.32, attack + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.19, attack + duration / 2);
+      gain.gain.exponentialRampToValueAtTime(0.001, end);
+      tone.connect(gain);
+      gain.connect(audio.destination);
+      tone.onended = () => gain.disconnect();
+      tone.start(attack);
+      tone.stop(end);
+    }
+  }
+
+  async function keepScreenOn() {
+    if (!navigator.wakeLock || document.hidden || endsAt <= Date.now() ||
+        screenRequestPending || (screenLock && !screenLock.released)) return;
+    screenRequestPending = true;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!document.hidden && endsAt > Date.now()) screenLock = lock;
+      else await lock.release();
+    } catch {} finally { screenRequestPending = false; }
+  }
+
+  function releaseScreen() {
+    if (screenLock && !screenLock.released) screenLock.release().catch(() => {});
+    screenLock = null;
   }
 
   function render() {
@@ -571,14 +611,21 @@ function initRestTimer() {
     const action = running ? 'Стоп' : finished ? 'Ещё раз' : 'Старт';
     if (toggle.textContent !== action) toggle.textContent = action;
 
-    if (signalAt && now >= signalAt) {
-      const current = now - signalAt < 2000;
+    if (signalAt && now >= signalAt && !document.hidden) {
+      const deadline = signalAt;
       signalAt = 0;
-      if (current && !document.hidden) playSignal();
+      if (now - deadline < signalGraceMs) playSignal(deadline);
     }
 
     if (running && !document.hidden)
       tick = window.setTimeout(render, remaining % 1000 || 1000);
+    else
+      releaseScreen();
+  }
+
+  function resumeTimer() {
+    render();
+    keepScreenOn();
   }
 
   function restore() {
@@ -589,7 +636,7 @@ function initRestTimer() {
       saved.endsAt <= Date.now() + seconds * 1000 ? saved.endsAt : 0;
     if (signalAt !== endsAt) signalAt = 0;
     picker.value = String(seconds);
-    render();
+    resumeTimer();
   }
 
   function saveTimer() {
@@ -605,24 +652,27 @@ function initRestTimer() {
   });
   toggle.addEventListener('click', () => {
     const now = Date.now();
+    showError('', soundError);
     if (endsAt > now) {
       endsAt = signalAt = 0;
     } else {
       endsAt = signalAt = now + seconds * 1000;
-      const Audio = window.AudioContext ?? window.webkitAudioContext;
-      if (Audio) {
-        try {
-          audio ??= new Audio();
-          audio.resume().catch(() => {});
-        } catch {}
-      }
+      prepareSound();
+      keepScreenOn();
     }
     saveTimer();
   });
+  byId('rest-test-sound').addEventListener('click', () => playSignal());
 
-  window.addEventListener('pageshow', render);
-  window.addEventListener('focus', render);
-  document.addEventListener('visibilitychange', render);
+  window.addEventListener('pageshow', resumeTimer);
+  window.addEventListener('focus', resumeTimer);
+  document.addEventListener('visibilitychange', resumeTimer);
+  document.addEventListener('click', () => {
+    if (endsAt > Date.now() && signalAt !== endsAt) {
+      signalAt = endsAt;
+      prepareSound();
+    }
+  });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) restore();
   });

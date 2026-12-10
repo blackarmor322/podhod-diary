@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=3ca592d8257c0a02">
-  <script type="module" src="./app.js?v=3ca592d8257c0a02"></script>
+  <link rel="stylesheet" href="./style.css?v=cf179bee80e6e31c">
+  <script type="module" src="./app.js?v=cf179bee80e6e31c"></script>
   <title>Подход — дневник тренировок</title>
 </head>
 <body>
@@ -76,10 +76,14 @@
           <p id="achievement-description"></p>
         </div>
         <div id="rest-timer" class="rest-timer" role="group" aria-label="Таймер отдыха между подходами">
-          <span id="rest-status" role="status">Отдых</span>
+          <div class="rest-caption">
+            <span id="rest-status" role="status">Отдых</span>
+            <button id="rest-test-sound" type="button">Проверить звук</button>
+          </div>
           <select id="rest-duration" aria-label="Длительность отдыха"></select>
           <span id="rest-remaining" role="timer" aria-label="Осталось времени" hidden></span>
           <button id="rest-toggle" type="button">Старт</button>
+          <p id="rest-sound-error" class="error" role="status" hidden></p>
         </div>
         <form id="body-form" novalidate hidden>
           <div class="surface body-card">
