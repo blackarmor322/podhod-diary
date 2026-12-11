@@ -9,8 +9,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=64071771e4f67bd2">
-  <script type="module" src="./app.js?v=64071771e4f67bd2"></script>
+  <link rel="stylesheet" href="./style.css?v=543b8366238d43f0">
+  <script type="module" src="./app.js?v=543b8366238d43f0"></script>
   <title>Подход — дневник тренировок</title>
 </head>
 <body>
@@ -60,7 +60,7 @@
             <button type="button" id="empty-group-add" class="secondary" hidden>Добавить упражнение</button>
             <div class="fields">
               <label class="metric"><span>Вес, кг</span><input id="weight" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="—"></label>
-              <label class="metric"><span>Подходы</span><input id="sets" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" required></label>
+              <label class="metric"><span id="sets-label">Подходы</span><input id="sets" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="—" required></label>
               <label class="metric"><span>Повторов всего</span><input id="reps" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="—" required></label>
             </div>
             <p id="reference" class="reference" hidden></p>
@@ -76,6 +76,14 @@
           <p id="achievement-description"></p>
         </div>
         <div id="rest-timer" class="rest-timer" role="group" aria-label="Таймер отдыха между подходами">
+          <div id="set-tracker" class="set-tracker" role="group" aria-label="Подходы текущего упражнения" hidden>
+            <div class="set-summary">
+              <span id="set-count" role="status">Подходов сделано 0</span>
+              <button id="undo-set" type="button" aria-label="Отменить последнюю отметку подхода" hidden>−1</button>
+            </div>
+            <button id="complete-set" type="button">Подход готов</button>
+            <p id="set-error" class="error" role="alert" hidden></p>
+          </div>
           <div class="rest-caption">
             <span id="rest-status" role="status">Отдых</span>
             <button id="rest-test-sound" type="button">Проверить звук</button>

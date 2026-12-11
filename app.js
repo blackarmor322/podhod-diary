@@ -39,6 +39,7 @@ let entries = [];
 let weighIns = [];
 let visits = [];
 let exerciseNotes = [];
+let setDrafts = {};
 let lastStoredDiary = null;
 let starterValues = new Map();
 let catalog = { groups: [], exercises: [] };
@@ -74,7 +75,7 @@ function catalogLists(value) {
 }
 
 function applyState(value) {
-  ({ entries, weighIns, visits, exerciseNotes, catalog, templates, activeWorkout } = value);
+  ({ entries, weighIns, visits, exerciseNotes, setDrafts, catalog, templates, activeWorkout } = value);
   starterValues = new Map(value.starterValues.map(item => [item.id, item]));
   ({ groups, exerciseById } = catalogLists(catalog));
 }
@@ -106,13 +107,14 @@ function restoreDiary() {
 function saveDiary(changes) {
   if (!storageReady) return false;
   try {
-    let current = { entries, weighIns, visits, exerciseNotes, catalog, templates, activeWorkout, starterValues: [...starterValues.values()] };
+    let current = { entries, weighIns, visits, exerciseNotes, setDrafts, catalog, templates, activeWorkout, starterValues: [...starterValues.values()] };
     const stored = localStorage.getItem(storageKey);
     if (stored !== lastStoredDiary) {
       if (stored === null) return false;
       current = parseBackup(JSON.parse(stored));
     }
     const updates = typeof changes === 'function' ? changes(current) : changes;
+    if (!updates) return false;
     const value = { version: 2, ...current, ...updates };
     const encoded = JSON.stringify(value);
     localStorage.setItem(storageKey, encoded);
@@ -335,6 +337,70 @@ function renderExerciseNote() {
   byId('exercise-note').hidden = !text;
 }
 
+function workoutIdFor(exerciseId, workout) {
+  return workout?.exerciseIds.includes(exerciseId) ? workout.id : null;
+}
+
+function setDraftKey(workout = activeWorkout) {
+  if (editing || !exerciseById.has(exercise.value) || !validDate(date.value)) return '';
+  return [date.value, workoutIdFor(exercise.value, workout) ?? '', exercise.value].join('|');
+}
+
+function enteredSets() {
+  return /^\d{1,3}$/.test(sets.value) ? Number(sets.value) : 0;
+}
+
+function renderSetProgress() {
+  const key = setDraftKey();
+  const count = setDrafts[key]?.count ?? 0;
+  const target = enteredSets();
+  const status = target && count <= target ? count + ' из ' + target + ' подходов' : 'Подходов сделано ' + count;
+  byId('set-tracker').hidden = !key;
+  byId('complete-set').disabled = !storageReady || count >= 999;
+  byId('undo-set').hidden = !count;
+  const counter = byId('set-count');
+  if (counter.textContent !== status) counter.textContent = status;
+  byId('sets-label').textContent = count ? 'Цель, подх.' : 'Подходы';
+  sets.required = !count;
+}
+
+function changeSetCount(change) {
+  if (!storageReady || !setDraftKey()) return;
+  const now = Date.now();
+  let skipped = false;
+  const saved = saveDiary(current => {
+    const key = setDraftKey(current.activeWorkout);
+    const previous = current.setDrafts[key];
+    const count = (previous?.count ?? 0) + change;
+    const sinceLastMark = now - (previous?.markedAt ?? 0);
+    const doubleTap = change > 0 && sinceLastMark >= 0 && sinceLastMark < 650;
+    if (!key || count < 0 || count > 999 || doubleTap) {
+      skipped = true;
+      return null;
+    }
+    const drafts = { ...current.setDrafts };
+    if (count) drafts[key] = { count, target: enteredSets(), markedAt: change > 0 ? now : 0 };
+    else delete drafts[key];
+    return { setDrafts: drafts };
+  });
+  if (skipped) return;
+  showError(saved ? '' : 'Не удалось сохранить отметку. Попробуй ещё раз.', byId('set-error'));
+  if (!saved) return;
+  renderSetProgress();
+  if (change > 0) {
+    save.disabled = false;
+    notice.textContent = '';
+    clearAchievement();
+    showError('');
+    startRestTimer();
+  } else if (byId('undo-set').hidden) {
+    byId('complete-set').focus();
+  }
+}
+
+byId('complete-set').addEventListener('click', () => changeSetCount(1));
+byId('undo-set').addEventListener('click', () => changeSetCount(-1));
+
 function replaceOptions(select, choices, preferred) {
   select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
   if (choices.some(([value]) => value === preferred)) select.value = preferred;
@@ -347,6 +413,7 @@ function fillSelectors(recordGroup = group.value, recordExercise = exercise.valu
   fillExercises(group, exercise, recordExercise);
   fillExercises(progressGroup, progressExercise, progressExercise.value);
   renderExerciseNote();
+  renderSetProgress();
 }
 
 function fillExercises(groupSelect, exerciseSelect, preferred) {
@@ -362,9 +429,11 @@ function fillForm(preferredEntry) {
   renderRecordInsights(item);
   byId('empty-group-add').hidden = !!item;
   save.disabled = !storageReady || !item;
+  showError('', byId('set-error'));
   if (!item) {
     byId('name-row').hidden = byId('reference').hidden = true;
     nameField.value = weight.value = sets.value = reps.value = '';
+    renderSetProgress();
     showError('');
     return;
   }
@@ -376,9 +445,11 @@ function fillForm(preferredEntry) {
   nameField.value = (item.name ?? values.name) ?? '';
   weight.value = values.weight === null ? '' : String(values.weight).replace('.', ',');
   weight.required = !item.bodyweight;
-  sets.value = values.sets ?? '';
-  reps.value = values.reps ?? '';
   if (preferredEntry) date.value = preferredEntry.date;
+  const draft = setDrafts[setDraftKey()];
+  sets.value = draft ? draft.target || '' : values.sets ?? '';
+  reps.value = values.reps ?? '';
+  renderSetProgress();
   const reference = byId('reference');
   const originalReps = !last && starter.singleSetReps ? ' · в исходном списке ' + starter.singleSetReps + ' повт.' : '';
   const initialDescription = description(last ?? starter);
@@ -420,13 +491,14 @@ function openPage(page) {
   if (page === 'journal') renderJournal();
   if (page === 'record') {
     renderVisitBar();
+    renderSetProgress();
     renderRecordInsights();
     renderActiveWorkout();
   }
   window.scrollTo({ top: 0 });
 }
 
-function readRecord() {
+function readRecord(current, draftKey) {
   const item = exerciseById.get(exercise.value);
   const weightText = weight.value.trim().replace(',', '.');
   const weightValue = weightText ? Number(weightText) : null;
@@ -435,16 +507,17 @@ function readRecord() {
   if (item.name === null && !nameField.value.trim()) return ['Введи название упражнения.', nameField];
   if ((weightValue === null && !item.bodyweight) || (weightText && (!/^\d{1,4}(\.\d{1,3})?$/.test(weightText) || weightValue > 9999)))
     return ['Введи вес в килограммах, например 17,5.', weight];
-  if (!/^\d{1,3}$/.test(sets.value) || Number(sets.value) < 1) return ['Введи число подходов.', sets];
+  const setCount = current.setDrafts[draftKey]?.count ?? enteredSets();
+  if (!setCount) return ['Введи число подходов.', sets];
   if (!/^\d{1,4}$/.test(reps.value) || Number(reps.value) < 1) return ['Введи общее число повторений.', reps];
   if (!validDate(dateValue)) return ['Выбери дату тренировки.', date];
-  const previous = editing ? entries.find(entry => entry.id === editing) : null;
-  const workoutId = editing ? previous?.workoutId : activeWorkout?.exerciseIds.includes(item.id) ? activeWorkout.id : null;
+  const previous = editing ? current.entries.find(entry => entry.id === editing) : null;
+  const workoutId = editing ? previous?.workoutId : workoutIdFor(item.id, current.activeWorkout);
   return {
     id: editing ?? newId(),
     exerciseId: item.id, name: item.name ?? nameField.value.trim(), date: dateValue,
     weight: item.bodyweight && weightValue === 0 ? null : weightValue,
-    sets: Number(sets.value), reps: Number(reps.value), updatedAt: Date.now(),
+    sets: setCount, reps: Number(reps.value), updatedAt: Date.now(),
     ...(workoutId ? { workoutId } : {})
   };
 }
@@ -452,15 +525,26 @@ function readRecord() {
 byId('record-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!storageReady || save.disabled) return;
-  const entry = readRecord();
+  let entry;
+  let achievements;
+  const saved = saveDiary(current => {
+    const key = setDraftKey(current.activeWorkout);
+    entry = readRecord(current, key);
+    if (Array.isArray(entry)) return null;
+    achievements = editing ? [] : newRecords(entry, current.entries);
+    const drafts = { ...current.setDrafts };
+    delete drafts[key];
+    return {
+      entries: [...current.entries.filter(previous => previous.id !== entry.id), entry],
+      setDrafts: drafts
+    };
+  });
   if (Array.isArray(entry)) {
     showError(entry[0]);
     entry[1].focus();
     return;
   }
-  const achievements = editing ? [] : newRecords(entry, entries);
-  const nextEntries = [...entries.filter(previous => previous.id !== entry.id), entry];
-  if (!persistEntries(nextEntries)) {
+  if (!saved) {
     showError('Не удалось сохранить запись на устройстве. Попробуй ещё раз.');
     return;
   }
@@ -476,6 +560,7 @@ byId('record-form').addEventListener('input', () => {
   save.disabled = !storageReady || !exercise.value;
   notice.textContent = '';
   clearAchievement();
+  renderSetProgress();
   showError('');
 });
 group.addEventListener('change', () => {
@@ -644,6 +729,14 @@ function initRestTimer() {
     render();
   }
 
+  function start() {
+    showError('', soundError);
+    endsAt = signalAt = Date.now() + seconds * 1000;
+    prepareSound();
+    keepScreenOn();
+    saveTimer();
+  }
+
   replaceOptions(picker, durations.map(value => [String(value), formatTime(value)]), String(defaultDuration));
   picker.addEventListener('change', () => {
     seconds = Number(picker.value);
@@ -651,15 +744,12 @@ function initRestTimer() {
     saveTimer();
   });
   toggle.addEventListener('click', () => {
-    const now = Date.now();
-    showError('', soundError);
-    if (endsAt > now) {
-      endsAt = signalAt = 0;
-    } else {
-      endsAt = signalAt = now + seconds * 1000;
-      prepareSound();
-      keepScreenOn();
+    if (endsAt <= Date.now()) {
+      start();
+      return;
     }
+    showError('', soundError);
+    endsAt = signalAt = 0;
     saveTimer();
   });
   byId('rest-test-sound').addEventListener('click', () => playSignal());
@@ -677,6 +767,7 @@ function initRestTimer() {
     if (event.key === key || event.key === null) restore();
   });
   restore();
+  return start;
 }
 
 const newestFirst = (a, b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt;
@@ -1452,6 +1543,20 @@ function parsePlan(value, lookup, active = false) {
   return { id, name, exerciseIds: [...exerciseIds], updatedAt };
 }
 
+function parseSetDrafts(value, lookup) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid set drafts');
+  return Object.fromEntries(Object.entries(value).map(([key, draft]) => {
+    const [day, workoutId, exerciseId, extra] = key.split('|');
+    const { count, target, markedAt } = draft ?? {};
+    if (!validDate(day) || extra !== undefined || (workoutId && !validId(workoutId)) || !lookup.has(exerciseId) ||
+        !positiveInteger(count, 999) || (target !== 0 && !positiveInteger(target, 999)) ||
+        (markedAt !== 0 && !positiveInteger(markedAt, Number.MAX_SAFE_INTEGER))) {
+      throw new Error('Invalid marked sets');
+    }
+    return [key, { count, target, markedAt }];
+  }));
+}
+
 function parseBackup(data) {
   if (![1, 2].includes(data?.version) || !Array.isArray(data.starterValues) || !Array.isArray(data.entries))
     throw new Error('Invalid backup');
@@ -1465,6 +1570,7 @@ function parseBackup(data) {
   return {
     catalog: importedCatalog,
     visits: [...new Set(visitDays)],
+    setDrafts: current ? parseSetDrafts(data.setDrafts ?? {}, lookup) : {},
     exerciseNotes: mergeById([], notes.map(({ id, text, updatedAt }) => {
       if (!lookup.has(id) || typeof text !== 'string' || text.length > 500 || !positiveInteger(updatedAt, Number.MAX_SAFE_INTEGER))
         throw new Error('Invalid exercise note');
@@ -1557,7 +1663,7 @@ function refreshVisitDay() {
 window.addEventListener('pageshow', refreshVisitDay);
 window.addEventListener('focus', refreshVisitDay);
 refreshVisitDay();
-initRestTimer();
+const startRestTimer = initRestTimer();
 fillSelectors();
 useEntry(null);
 fillBody();
